@@ -1,0 +1,11 @@
+Adam    0  loss=5.671e+02
+Adam  250  loss=9.021e-03
+Adam  500  loss=4.726e-03
+Adam  750  loss=2.887e-03
+Final loss = 2.999e-06
+A_z RMSE = 2.838e-06
+A_z max error = 4.297e-06
+B_y RMSE = 2.154e-05
+B_y max error = 6.261e-05
+x=0.4: |jump A|=5.165e-08, |jump nu*A'|=2.453e-07
+x=0.6: |jump A|=7.907e-08, |jump nu*A'|=3.745e-07

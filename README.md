@@ -1,68 +1,34 @@
-# Physics-Informed Neural Networks: A Comparative Study of Forward and Inverse Problems
+# PP-PINN for a three-layer magnetic field
 
-Five PyTorch examples explore how the treatment of time and initial conditions affects learning an exponential decay curve. These educational ordinary differential equation (ODE) demos are separate from research on electric motor modeling and domain decomposition.
+This educational example adapts the rotor, air gap and stator partition in the supplied PMSM notes to a normalized one-dimensional magnetostatic problem. The layer widths and material values are illustrative. The model covers a single static field profile. Torque, losses and efficiency maps require additional motor geometry and operating conditions.
 
-## Problem
+## Run
 
-For $0 \le t \le 1$, solve
-
-$$
-u'(t) + \lambda u(t) = 0, \qquad u(0)=1, \qquad u(t)=e^{-\lambda t}.
-$$
-
-In the forward problem, the decay rate is fixed at 1. In the inverse problem, the network learns both the curve and the rate from 20 equally spaced, noiseless observations of $e^{-2t}$, including both endpoints. The trainable rate starts at 0.5.
-
-## Run locally
-
-Tested on macOS with Python 3.9.6 and CPU PyTorch. From the extracted project directory, use a Python 3.9–3.12 environment.
+Use the same environment as the PINN ODE demos, or install the dependencies in a Python virtual environment. Tested with Python 3.9.6 and CPU PyTorch 2.8.0.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
 python -m pip install -r requirements.txt
-python compare.py
+python demo_pp_pinn.py
 ```
 
-On Windows PowerShell, activate with `.\.venv\Scripts\Activate.ps1`. The comparison trains all five models, checks the predictions and rewrites the [metrics](results/metrics.csv) and [figure](results/comparison.png). Run any demo individually with `python demo_continuous_hard_forward_pinn.py` or substitute another filename below. Each prints the prediction and exact value at $t=0.5$.
+The script trains three networks, prints errors and saves the plot below.
 
-## Methods
+![Magnetic potential and flux density compared with the exact solution](results/pp_pinn.png)
 
-Every model uses two 16-unit hidden layers with tanh activations and a scalar output. Each run resets the PyTorch seed to 0 and uses Adam with learning rate 0.01. The comparison uses one CPU thread.
+## Model
 
-| Script | Residual | Initial condition | Updates |
-| --- | --- | --- | ---: |
-| [Continuous soft forward](demo_continuous_soft_forward_pinn.py) | Autograd | Penalty | 2,000 |
-| [Continuous hard forward](demo_continuous_hard_forward_pinn.py) | Autograd | Output transform | 2,000 |
-| [Discrete forward](demo_discrete_forward_pinn.py) | Forward difference | Penalty | 3,000 |
-| [Continuous inverse](demo_continuous_inverse_pinn.py) | Autograd | Penalty | 3,000 |
-| [Discrete inverse](demo_discrete_inverse_pinn.py) | Forward difference | Penalty | 4,000 |
+Each layer has a separate neural network with two 16-unit tanh layers. Each predicts the axial magnetic vector potential $A=A_z(x)$. The transverse flux density is $B_y=-A'(x)$.
 
-Continuous models resample 100 uniform times per update and use automatic differentiation to compute $r=\hat u'(t)+\lambda\hat u(t)$. Discrete models use 50 equal intervals of length $h=0.02$ and minimize the residual
+| Layer | Interval | Reluctivity $\nu$ | Current density $J_z$ |
+| --- | --- | ---: | ---: |
+| Rotor | 0 to 0.4 | 1 | 0 |
+| Air gap | 0.4 to 0.6 | 4 | 0 |
+| Stator | 0.6 to 1 | 1 | 1 |
 
-$$
-r_n = \frac{\hat u(t_{n+1})-\hat u(t_n)}{h}+\lambda\hat u(t_n).
-$$
+The outer networks enforce $A(0)=A(1)=0$ by construction. Each layer contributes the mean squared residual of $-\nu A''=J_z$ at 32 interior points. At each interface, the loss adds ten times the sum of squared jumps in $A$ and $\nu A'$. The latter equals $-H_y$ and is continuous in the absence of sheet current. The air gap has higher reluctivity, so the slope of $A$ and the value of $B_y$ can jump.
 
-The loss starts with the mean squared residual. Soft constraints add $(\hat u(0)-1)^2$. The hard model uses $\hat u(t)=1+tN_\theta(t)$, which enforces the initial value for every choice of network weights. Both inverse models also add the mean squared observation error. All terms have unit weight.
+Training uses seed 0, 1,000 Adam steps and up to 400 L-BFGS iterations. The exact solution is used only for evaluation. Integrating the equation gives $\nu A'=C-\max(x-0.6,0)$. The outer conditions give $C=0.08/0.85$.
 
 ## Results
 
-![Predicted and exact curves above absolute errors for the forward and inverse problems](results/comparison.png)
-
-The table reports a single run on 1,001 equally spaced evaluation times including the endpoints. RMSE is the square root of the mean squared difference from the analytic curve. The evaluation grid includes training locations. The checks require finite predictions, maximum absolute error below 0.05, exact hard enforcement at zero and inverse rate error below 0.1.
-
-| Model | RMSE | Max absolute error | Absolute error at zero | Learned rate |
-| --- | ---: | ---: | ---: | ---: |
-| Continuous soft forward | 0.010478 | 0.010942 | 0.009356 | — |
-| Continuous hard forward | 0.000083 | 0.000138 | 0 | — |
-| Discrete forward | 0.002861 | 0.003719 | 0.000002 | — |
-| Continuous inverse | 0.005405 | 0.005717 | 0.004302 | 1.996013 |
-| Discrete inverse | 0.000102 | 0.000167 | 0.000016 | 1.960373 |
-
-The discrete inverse model fits the curve closely while underestimating the rate. Substituting the exact curve into the discrete residual gives a zero residual at $(1-e^{-2h})/h \approx 1.96053$. This explains why the fitted rate is close to 1.96037. The continuous inverse model recovers the true rate more closely. The training budgets differ, and the results describe one seed.
-
-## Provenance and publication
-
-The project draws on six supplied Python demos and the accompanying PINN notes. The original continuous forward example and the explicit soft-constraint example use the same training method. The latter covers both. The comparison script, figure and metrics were added for this project.
-
-Before publishing, confirm ownership and permission to share the code and material derived from the notes. Check any internship, lab or collaborator agreements, credit borrowed code and tutorials, and retain applicable license notices. Choose a repository license only after confirming the rights to do so.
+The evaluation uses 201 points per layer, including both one-sided values at each interface. See the [run log](results/metrics.txt) for RMSE, maximum errors and interface jumps.
